@@ -36,7 +36,62 @@ if [ $# -eq 0 ]; then
       exit 0
     fi
   else
-    echo "On main branch with no parameters. Nothing to do."
+    # On main branch with no args - check for changes and prompt commit message
+
+    # Get modified files (not staged)
+    changed_files=$(git status --porcelain | grep '^.M' | cut -c4-)
+
+    if [ -z "$changed_files" ]; then
+      echo "No unstaged changes detected. Nothing to commit."
+      exit 0
+    fi
+
+    echo "Detected changes in these files:"
+    echo ""
+    while IFS= read -r file; do
+      echo "  - $file"
+    done <<< "$changed_files"
+    echo ""
+
+    # Prompt for commit message
+    read -rp "Enter commit message: " commit_message
+
+    if [ -z "$commit_message" ]; then
+      echo "Commit message empty. Aborting."
+      exit 1
+    fi
+
+    # Stage files and commit on new branch
+    current_branch=$(git rev-parse --abbrev-ref HEAD)
+    timestamp=$(date +%Y%m%d%H%M%S)
+    new_branch="${current_branch}-pr-${timestamp}"
+
+    git checkout -b "$new_branch"
+    git add $changed_files
+
+    if ! git commit -m "$commit_message"; then
+      echo "Failed to commit changes."
+      exit 1
+    fi
+
+    git push -u origin "$new_branch"
+
+    # Generate PR URL
+    repo_url=$(git config --get remote.origin.url)
+    if [[ $repo_url == git@github.com:* ]]; then
+      repo_url=${repo_url/git@github.com:/https://github.com/}
+    fi
+    repo_url=${repo_url%.git}
+
+    echo ""
+    echo "==============================================="
+    echo "!!! ATTENTION: CREATE A PULL REQUEST NOW !!!"
+    echo "==============================================="
+    echo ""
+    echo "👉 PR URL:"
+    echo "$repo_url/compare/$current_branch...$new_branch?expand=1"
+    echo ""
+
     exit 0
   fi
 
@@ -90,6 +145,7 @@ elif [ $# -eq 2 ]; then
   echo "👉 PR URL:"
   echo "$repo_url/compare/$current_branch...$new_branch?expand=1"
   echo ""
+
 else
   echo "Usage: $0 <file-or-pattern> \"commit message\"  OR  $0"
   exit 1
