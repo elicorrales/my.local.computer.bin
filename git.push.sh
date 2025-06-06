@@ -7,6 +7,15 @@
 if [ $# -eq 0 ]; then
   # No params: assume on PR branch, check if merged, then cleanup
 
+  # Abort if untracked files are present
+  if git ls-files --others --exclude-standard | grep . >/dev/null; then
+    echo "⚠️  ERROR: Untracked files detected. Please stage or discard them first."
+    echo
+    git ls-files --others --exclude-standard
+    echo
+    exit 1
+  fi
+
   current_branch=$(git rev-parse --abbrev-ref HEAD)
 
   if [[ "$current_branch" != "main" ]]; then
@@ -38,11 +47,11 @@ if [ $# -eq 0 ]; then
   else
     # On main branch with no args - check for changes and prompt commit message
 
-    # Get modified files (not staged)
-    changed_files=$(git status --porcelain | grep '^.M' | cut -c4-)
+    # Get all changed files (staged or unstaged)
+    changed_files=$(git status --porcelain | grep -E '^[ MARCD]' | cut -c4-)
 
     if [ -z "$changed_files" ]; then
-      echo "No unstaged changes detected. Nothing to commit."
+      echo "No changes detected. Nothing to commit."
       exit 0
     fi
 
@@ -67,7 +76,10 @@ if [ $# -eq 0 ]; then
     new_branch="${current_branch}-pr-${timestamp}"
 
     git checkout -b "$new_branch"
-    git add $changed_files
+
+    while IFS= read -r file; do
+      git add "$file"
+    done <<< "$changed_files"
 
     if ! git commit -m "$commit_message"; then
       echo "Failed to commit changes."
@@ -98,6 +110,15 @@ if [ $# -eq 0 ]; then
 elif [ $# -eq 2 ]; then
   file_or_pattern=$1
   commit_message=$2
+
+  # Abort if untracked files are present
+  if git ls-files --others --exclude-standard | grep . >/dev/null; then
+    echo "⚠️  ERROR: Untracked files detected. Please stage or discard them first."
+    echo
+    git ls-files --others --exclude-standard
+    echo
+    exit 1
+  fi
 
   current_branch=$(git rev-parse --abbrev-ref HEAD)
 
