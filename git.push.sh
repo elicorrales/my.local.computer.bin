@@ -24,6 +24,10 @@ if [ $# -eq 0 ]; then
     if git merge-base --is-ancestor "$current_branch" origin/main; then
       echo "PR branch merged upstream. Cleaning up..."
 
+      # Stash any stray edits so checkout won’t fail
+      echo "Stashing local changes..."
+      git stash push --include-untracked --quiet
+
       # Checkout main and pull latest
       git checkout main
       git pull origin main
@@ -36,6 +40,16 @@ if [ $# -eq 0 ]; then
         git push origin --delete "$current_branch"
       else
         echo "Remote branch '$current_branch' does not exist. Skipping remote delete."
+      fi
+
+      # Pop the stash back
+      echo "Restoring stashed changes..."
+      git stash pop --quiet
+
+      # Warn if any staged changes remain
+      if ! git diff --cached --quiet; then
+        echo "⚠️  You still have staged changes:"
+        git diff --cached --name-only
       fi
 
       echo "Cleanup done. On main branch."
@@ -77,9 +91,8 @@ if [ $# -eq 0 ]; then
 
     git checkout -b "$new_branch"
 
-    while IFS= read -r file; do
-      git add "$file"
-    done <<< "$changed_files"
+    # ← Single add-all to handle renames, new files, edits
+    git add -A
 
     if ! git commit -m "$commit_message"; then
       echo "Failed to commit changes."

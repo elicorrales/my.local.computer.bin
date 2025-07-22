@@ -25,8 +25,10 @@ if [ "$#" -eq 1 ]; then
     usage
   fi
   check_tracked "$arg1"
-  # Meld with working copy (left) vs HEAD (right)
-  meld "$arg1" <(git show HEAD:"$arg1")
+  tmpfile=$(mktemp)
+  git show HEAD:"$arg1" > "$tmpfile"
+  meld "$arg1" "$tmpfile"
+  rm -f "$tmpfile"
 elif [ "$#" -eq 2 ]; then
   arg1="$1"
   arg2="$2"
@@ -35,7 +37,10 @@ elif [ "$#" -eq 2 ]; then
     usage
   fi
   check_tracked "$arg2"
-  meld <(git show "$arg1":"$arg2") "$arg2"
+  tmpfile=$(mktemp)
+  git show "$arg1":"$arg2" > "$tmpfile"
+  meld "$tmpfile" "$arg2"
+  rm -f "$tmpfile"
 elif [ "$#" -eq 3 ]; then
   arg1="$1"
   arg2="$2"
@@ -45,7 +50,12 @@ elif [ "$#" -eq 3 ]; then
     usage
   fi
   check_tracked "$arg3"
-  meld <(git show "$arg1":"$arg3") <(git show "$arg2":"$arg3")
+  tmpfile1=$(mktemp)
+  tmpfile2=$(mktemp)
+  git show "$arg1":"$arg3" > "$tmpfile1"
+  git show "$arg2":"$arg3" > "$tmpfile2"
+  meld "$tmpfile1" "$tmpfile2"
+  rm -f "$tmpfile1" "$tmpfile2"
 else
   usage
 fi
