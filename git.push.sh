@@ -24,10 +24,6 @@ if [ $# -eq 0 ]; then
     if git merge-base --is-ancestor "$current_branch" origin/main; then
       echo "PR branch merged upstream. Cleaning up..."
 
-      # Stash any stray edits so checkout won’t fail
-      echo "Stashing local changes..."
-      git stash push --include-untracked --quiet
-
       # Checkout main and pull latest
       git checkout main
       git pull origin main
@@ -42,27 +38,35 @@ if [ $# -eq 0 ]; then
         echo "Remote branch '$current_branch' does not exist. Skipping remote delete."
       fi
 
-      # Pop the stash back
-      echo "Restoring stashed changes..."
-      git stash pop --quiet
-
-      # Warn if any staged changes remain
-      if ! git diff --cached --quiet; then
-        echo "⚠️  You still have staged changes:"
-        git diff --cached --name-only
-      fi
-
       echo "Cleanup done. On main branch."
       exit 0
     else
-      echo "PR branch not merged yet. No cleanup done."
+      echo "PR branch not merged yet. Checking for missed push..."
+      if ! git ls-remote --exit-code --heads origin "$current_branch" > /dev/null; then
+        echo "Remote branch missing. Attempting push now..."
+        git push -u origin "$current_branch"
+        echo "Push re-attempted. Re-run script after PR merge."
+      else
+        echo "Remote branch exists. No cleanup done."
+      fi
       exit 0
     fi
   else
     # On main branch with no args - check for changes and prompt commit message
 
+#OLD
+#####################################
     # Get all changed files (staged or unstaged)
-    changed_files=$(git status --porcelain | grep -E '^[ MARCD]' | cut -c4-)
+#    changed_files=$(git status --porcelain | grep -E '^[ MARCD]' | cut -c4-)
+#####################################
+
+#NEW
+#####################################
+    # Get all changed files (staged or unstaged), excluding rename lines
+    changed_files=$( (git diff --name-only --cached; git ls-files --modified) | sort -u )
+#####################################
+
+
 
     if [ -z "$changed_files" ]; then
       echo "No changes detected. Nothing to commit."
@@ -91,8 +95,9 @@ if [ $# -eq 0 ]; then
 
     git checkout -b "$new_branch"
 
-    # ← Single add-all to handle renames, new files, edits
-    git add -A
+    while IFS= read -r file; do
+      git add "$file"
+    done <<< "$changed_files"
 
     if ! git commit -m "$commit_message"; then
       echo "Failed to commit changes."
